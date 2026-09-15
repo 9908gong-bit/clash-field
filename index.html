@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CLASH FIELD</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111827;color:white;font-family:Arial,sans-serif}
+main{max-width:900px;margin:auto;padding:15px}
+h1{text-align:center;margin:8px 0;color:#facc15}
+.info{text-align:center;color:#cbd5e1;margin-bottom:12px}
+.board{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:10px}
+.box{background:#1e293b;border:1px solid #475569;border-radius:12px;padding:10px}
+.box h2{text-align:center;font-size:15px;margin:3px}
+.hp{text-align:center;font-size:21px;font-weight:bold}
+.zone{background:#0f172a;border-radius:12px;padding:10px;margin-bottom:10px;min-height:120px}
+.zone h3{text-align:center;margin:2px 0 10px;color:#facc15}
+.card{background:#f8fafc;color:#111827;border-radius:10px;padding:9px;margin:auto;max-width:210px;border:3px solid #64748b}
+.card b{font-size:17px}
+.atk{text-align:right;font-size:22px;font-weight:bold}
+.tags{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:6px}
+.tag{background:#e2e8f0;border-radius:5px;text-align:center;padding:4px;font-size:11px}
+.empty{text-align:center;color:#64748b;padding:35px 5px}
+.hand{display:flex;gap:8px;overflow-x:auto;padding:5px}
+.hand button{border:0;background:none;padding:0;min-width:145px}
+.hand .card{min-height:120px}
+.selected{outline:4px solid #f59e0b;transform:translateY(-4px)}
+button.action{background:#facc15;color:#111827;border:0;border-radius:9px;padding:11px 16px;font-weight:bold;margin:5px}
+button.action:disabled{opacity:.4}
+.log{height:150px;overflow:auto;background:#020617;border-radius:8px;padding:8px;font-size:13px;line-height:1.5}
+.result{text-align:center;font-size:22px;font-weight:bold;background:#312e81;padding:15px;border-radius:10px;margin-top:10px}
+@media(max-width:700px){.board{grid-template-columns:1fr}.zone{min-height:105px}}
+</style>
+</head>
+<body>
+<main>
+<h1>⚔ CLASH FIELD</h1>
+<div class="info" id="turn"></div>
+
+<div class="board">
+<div class="box">
+<h2>PLAYER 2</h2>
+<div class="hp">❤️ <span id="hp2">20</span></div>
+<div>덱: <span id="deck2">20</span> · 패: <span id="hand2">3</span></div>
+</div>
+
+<div>
+<div class="zone">
+<h3>필드존</h3>
+<div id="field"></div>
+</div>
+<div class="zone">
+<h3>⚔ 공격존</h3>
+<div id="attack"></div>
+</div>
+<div class="zone">
+<h3>🛡 수비존</h3>
+<div id="defense"></div>
+</div>
+</div>
+
+<div class="box">
+<h2>PLAYER 1</h2>
+<div class="hp">❤️ <span id="hp1">20</span></div>
+<div>덱: <span id="deck1">20</span> · 패: <span id="hand1">3</span></div>
+</div>
+</div>
+
+<div class="box" style="margin-top:10px">
+<h2>내 패</h2>
+<div class="hand" id="handcards"></div>
+<div style="text-align:center">
+<button class="action" id="play" onclick="play()">카드 내기</button>
+<button class="action" onclick="newGame()">새 게임</button>
+</div>
+</div>
+
+<div class="box" style="margin-top:10px">
+<h2>전투 로그</h2>
+<div class="log" id="log"></div>
+</div>
+<div id="result" class="result" style="display:none"></div>
+</main>
+
+<script>
+const R=["인간","기계","천사","악마","짐승"];
+const W=["검","주술","활","방패","주먹"];
+const A=["불","물","풀","빛","어둠"];
+
+const RW={
+"인간":["기계"],
+"기계":["천사","악마"],
+"천사":["인간","짐승"],
+"악마":["천사","인간","짐승"],
+"짐승":["인간","기계"]
+};
+
+const WW={
+"검":["주술","주먹"],
+"주술":["방패","주먹"],
+"활":["검","주술"],
+"방패":["활","검"],
+"주먹":["활","방패"]
+};
+
+const AW={
+"불":["풀","어둠"],
+"물":["불","빛"],
+"풀":["물","빛"],
+"빛":["어둠","불"],
+"어둠":["풀","물"]
+};
+
+let G,sel=-1;
+
+function shuffle(a){
+ for(let i=a.length-1;i>0;i--){
+  let j=Math.floor(Math.random()*(i+1));
+  [a[i],a[j]]=[a[j],a[i]];
+ }
+ return a;
+}
+
+function card(n){
+ return {
+  name:["전사","마도사","사냥꾼","수호자","파괴자"][n%5],
+  race:R[n%5],
+  weapon:W[(n*2+1)%5],
+  attr:A[(n*3+2)%5],
+  atk:1+n%9
+ };
+}
+
+function newGame(){
+ G={
+  p:[
+   null,
+   {hp:20,deck:[],hand:[],grave:[]},
+   {hp:20,deck:[],hand:[],grave:[]}
+  ],
+  turn:1,attack:null,defense:null,over:false
+ };
+
+ for(let p=1;p<=2;p++){
+  G.p[p].deck=shuffle(Array.from({length:20},(_,i)=>card(i+(p-1)*20)));
+  draw(p);
+ }
+
+ sel=-1;
+ document.getElementById("log").innerHTML="";
+ document.getElementById("result").style.display="none";
+ say("게임 시작! PLAYER 1의 턴입니다.");
+ render();
+}
+
+function draw(p){
+ let x=G.p[p];
+ while(x.hand.length<3 && x.deck.length)
+  x.hand.push(x.deck.pop());
+
+ if(x.hand.length===0) lose(p,"패가 0장이 되었습니다.");
+}
+
+function say(t){
+ document.getElementById("log").innerHTML+="<div>"+t+"</div>";
+ let l=document.getElementById("log");
+ l.scrollTop=l.scrollHeight;
+}
+
+function show(c){
+ if(!c)return '<div class="empty">비어 있음</div>';
+ return `<div class="card">
+ <b>${c.name}</b>
+ <div class="atk">⚔ ${c.atk}</div>
+ <div class="tags">
+ <span class="tag">${c.race}</span>
+ <span class="tag">${c.weapon}</span>
+ <span class="tag">${c.attr}</span>
+ </div></div>`;
+}
+
+function render(){
+ document.getElementById("turn").textContent=
+ G.over?"GAME OVER":"현재 턴: PLAYER "+G.turn;
+
+ for(let p=1;p<=2;p++){
+  document.getElementById("hp"+p).textContent=G.p[p].hp;
+  document.getElementById("deck"+p).textContent=G.p[p].deck.length;
+  document.getElementById("hand"+p).textContent=G.p[p].hand.length;
+ }
+
+ document.getElementById("field").innerHTML=show(G.field);
+ document.getElementById("attack").innerHTML=show(G.attack);
+ document.getElementById("defense").innerHTML=show(G.defense);
+
+ let h=document.getElementById("handcards");
+ h.innerHTML="";
+
+ G.p[1].hand.forEach((c,i)=>{
+  let b=document.createElement("button");
+  if(sel===i)b.className="selected";
+  b.innerHTML=show(c);
+  b.onclick=()=>{sel=i;render()};
+  h.appendChild(b);
+ });
+
+ document.getElementById("play").disabled=
+ G.over||G.turn!==1||sel<0||G.defense;
+}
+
+function fight(a,d){
+ let aw=0,dw=0;
+
+ if(a.race!==d.race){
+  if(RW[a.race]?.includes(d.race))aw++;
+  else if(RW[d.race]?.includes(a.race))dw++;
+ }
+
+ if(a.weapon!==d.weapon){
+  if(WW[a.weapon]?.includes(d.weapon))aw++;
+  else if(WW[d.weapon]?.includes(a.weapon))dw++;
+ }
+
+ if(a.attr!==d.attr){
+  if(AW[a.attr]?.includes(d.attr))aw++;
+  else if(AW[d.attr]?.includes(a.attr))dw++;
+ }
+
+ return [aw,dw];
+}
+
+function play(){
+ if(G.over||G.turn!==1||sel<0||G.defense)return;
+
+ let c=G.p[1].hand.splice(sel,1)[0];
+ sel=-1;
+ G.defense=c;
+
+ say("PLAYER 1이 "+c.race+" / "+c.weapon+" / "+c.attr+" 카드를 냈습니다.");
+ resolve(1);
+}
+
+function ai(){
+ if(G.over)return;
+
+ let x=G.p[2];
+ let i=Math.floor(Math.random()*x.hand.length);
+ G.defense=x.hand.splice(i,1)[0];
+
+ say("PLAYER 2가 카드를 냈습니다.");
+ resolve(2);
+}
+
+function resolve(player){
+ if(!G.attack){
+  G.attack=G.defense;
+  G.defense=null;
+  say("공격존이 비어 있어 공격권을 획득했습니다.");
+  next();
+  return;
+ }
+
+ let [aw,dw]=fight(G.attack,G.defense);
+ say("전투 결과: 공격 "+aw+"승 : 수비 "+dw+"승");
+
+ if(aw>dw){
+  let damage=G.attack.atk;
+  G.p[player].deck.splice(0,Math.min(damage,G.p[player].deck.length));
+  G.p[player].grave.push(G.defense);
+  G.defense=null;
+
+  say("공격 승리! 덱에서 "+damage+"장을 제외합니다.");
+
+  if(G.p[player].deck.length===0){
+   lose(player,"덱이 0장이 되었습니다.");
+   return;
+  }
+
+  next();
+
+ }else if(dw>aw){
+
+  G.p[player].grave.push(G.attack);
+  G.attack=G.defense;
+  G.defense=null;
+
+  say("수비 승리! 공격권을 빼앗았습니다.");
+  next();
+
+ }else{
+
+  G.p[player].grave.push(G.attack,G.defense);
+  G.attack=null;
+  G.defense=null;
+
+  say("무승부! 두 카드 모두 묘지로 갑니다.");
+  next();
+ }
+}
+
+function next(){
+ if(G.over)return;
+
+ G.turn=G.turn===1?2:1;
+ draw(G.turn);
+
+ if(G.over)return;
+
+ render();
+
+ if(G.turn===2)
+  setTimeout(ai,500);
+}
+
+function lose(p,reason){
+ G.over=true;
+ let winner=p===1?2:1;
+ document.getElementById("result").style.display="block";
+ document.getElementById("result").textContent=
+ "🏆 PLAYER "+winner+" 승리! — "+reason;
+ say("PLAYER "+p+" 사망!");
+ render();
+}
+
+newGame();
+</script>
+</body>
+</html>
